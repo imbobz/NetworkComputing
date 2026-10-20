@@ -1,0 +1,18 @@
+# NVIDIA GPU override (needs the NVIDIA Container Toolkit on the host):
+#   docker compose -f compose.yaml -f compose.gpu.yaml up -d --build
+services:
+  server:
+    build:
+      args:
+        RUNTIME: gpu
+    image: network-computing/server:gpu
+    environment:
+      DEVICE: ${DEVICE:-cuda} # or "tensorrt" if TensorRT is available
+      MAX_BATCH: ${MAX_BATCH:-32} # GPUs gain much more from batching
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]

@@ -1,0 +1,22 @@
+.idea
+.vscode
+
+node_modules
+build
+dist
+dev-dist
+__pycache__
+.venv
+
+# Lockfiles are committed (reproducible builds); the workspace root owns the npm one.
+web/application/package-lock.json
+
+# Downloaded / exported models
+*.pt
+*.onnx
+server/models
+
+.DS_store
+*.pem
+
+.env

@@ -1,0 +1,25 @@
+.idea
+.vscode
+
+.git
+.github
+.env
+assets
+documentation
+**/build
+**/dist
+**/dev-dist
+**/node_modules
+**/__pycache__
+.venv
+
+# Only web/ is built from the root context; the server has its own context.
+server
+monitoring
+compose*.yaml
+
+CODE_OF_CONDUCT.md
+CONTRIBUTING.md
+LICENSE.md
+**/README.md
+SECURITY.md

@@ -1,0 +1,41 @@
+{
+	# Admin API is only used for health checks inside the container.
+	admin localhost:2019
+}
+
+# SITE_ADDRESS can list several addresses, e.g. "localhost, 192.168.1.42" or "detect.example.com".
+# TLS defaults to Caddy's local CA (self-signed); set CADDY_TLS to an email to get a public
+# Let's Encrypt certificate for a real domain.
+{$SITE_ADDRESS:localhost} {
+	tls {$CADDY_TLS:internal}
+	encode zstd gzip
+
+	# Inference API + WebSocket stream.
+	handle /api/* {
+		reverse_proxy server:8080
+	}
+
+	# PWA (single-page app).
+	handle {
+		root * /srv
+		try_files {path} /index.html
+		file_server
+
+		@hashed path /assets/*
+		header @hashed Cache-Control "public, max-age=31536000, immutable"
+
+		@entry path / /index.html /sw.js /registerSW.js /manifest.webmanifest
+		header @entry Cache-Control "no-cache"
+	}
+
+	header {
+		# Cross-origin isolation: enables multi-threaded WebAssembly for on-device inference.
+		Cross-Origin-Opener-Policy "same-origin"
+		Cross-Origin-Embedder-Policy "require-corp"
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		Permissions-Policy "camera=(self), microphone=(), geolocation=()"
+		-Server
+	}
+}
