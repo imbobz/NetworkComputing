@@ -2,7 +2,7 @@
 # Build context: repository root (npm workspace + its lockfile live there).
 
 # ---------------------------------------------------------------- build ---
-FROM node:24.23.0-alpine3.25 AS build
+FROM node:26.14.0-alpine3.25 AS build
 WORKDIR /src
 
 COPY package.json package-lock.json ./
