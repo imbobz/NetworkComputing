@@ -15,7 +15,7 @@ requires-python = ">=3.13"
 # Runtime only: no PyTorch. The model is exported to ONNX beforehand (see the `export` group).
 dependencies = [
     "fastapi>=0.115",
-    "uvicorn[standard]>=0.30",
+    "uvicorn[standard]>=0.55.0",
     "pydantic-settings>=2.6",
     "python-multipart>=0.0.20",
     "numpy>=2.1",
@@ -26,7 +26,7 @@ dependencies = [
 [project.optional-dependencies]
 # Pick the inference runtime at install time (Docker passes one of these):
 cpu = ["onnxruntime>=1.20"]
-gpu = ["onnxruntime-gpu[cuda,cudnn]>=1.20"]
+gpu = ["onnxruntime-gpu[cuda,cudnn]>=1.32.0"]
 
 [project.scripts]
 server = "application.__main__:main"
