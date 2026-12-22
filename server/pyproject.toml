@@ -14,19 +14,19 @@ classifiers = [
 requires-python = ">=3.13"
 # Runtime only: no PyTorch. The model is exported to ONNX beforehand (see the `export` group).
 dependencies = [
-    "fastapi>=0.115",
-    "uvicorn[standard]>=0.30",
+    "fastapi>=0.168.3",
+    "uvicorn[standard]>=0.58.0",
     "pydantic-settings>=2.6",
-    "python-multipart>=0.0.20",
+    "python-multipart>=0.0.37",
     "numpy>=2.1",
     "pillow>=11",
-    "prometheus-client>=0.21",
+    "prometheus-client>=0.27.0",
 ]
 
 [project.optional-dependencies]
 # Pick the inference runtime at install time (Docker passes one of these):
 cpu = ["onnxruntime>=1.20"]
-gpu = ["onnxruntime-gpu[cuda,cudnn]>=1.20"]
+gpu = ["onnxruntime-gpu[cuda,cudnn]>=1.32.0"]
 
 [project.scripts]
 server = "application.__main__:main"
@@ -35,17 +35,17 @@ export-model = "application.export:main"
 [dependency-groups]
 # Everything needed to turn Ultralytics weights (.pt) into ONNX. Not installed in the runtime image.
 export = [
-    "ultralytics>=8.4",
+    "ultralytics>=8.4.249",
     "opencv-python-headless>=4.10",
-    "torch>=2.7",
+    "torch>=2.16.0",
     "torchvision>=0.22",
-    "onnx>=1.17",
-    "onnxslim>=0.1.50",
+    "onnx>=1.24.0",
+    "onnxslim>=0.1.101",
 ]
 dev = [
     "httpx>=0.28",
     "pytest>=8.3",
-    "ruff>=0.8",
+    "ruff>=0.17.8",
 ]
 
 [tool.uv]
