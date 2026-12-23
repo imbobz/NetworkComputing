@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Collaborative Edge AI · Network monitor</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23abedb5'/%3E%3Ctext x='7' y='24' font-size='24' font-family='sans-serif' fill='%23101518'%3EE%3C/text%3E%3C/svg%3E">
+  <link rel="stylesheet" href="/assets/style.css">
+  <script src="/assets/app.js" defer></script>
+</head>
+<body>
+  <div class="shell">
+    <header>
+      <a class="brand" href="/" aria-label="Collaborative Edge AI home"><span class="brand-icon">E</span><span>EDGE<span class="brand-light"> / AI</span></span></a>
+      <div class="header-right"><span id="connection" class="connection">Connecting</span><a href="/docs" target="_blank" rel="noopener">API docs ↗</a></div>
+    </header>
+    <main>
+      <div class="intro"><div><p class="eyebrow">COLLABORATIVE INFERENCE NETWORK</p><h1>Compute, together.</h1><p class="subtitle">Live resource allocation for object detection at the edge.</p></div><div class="strategy"><span>ALLOCATION POLICY</span><strong id="policy">—</strong></div></div>
+      <p id="poll-error" class="error" role="status" hidden></p>
+      <section class="stats" aria-label="Network statistics">
+        <article><span>Online workers</span><strong id="online">—</strong><small id="registered">Waiting for registry</small></article>
+        <article><span>Throughput</span><strong><span id="throughput">—</span><em>fps</em></strong><small>Completed frames · last 10 s</small></article>
+        <article><span>P95 response</span><strong><span id="latency">—</span><em>ms</em></strong><small>Manager time · last 5,000 results</small></article>
+        <article><span>Frames completed</span><strong id="completed">—</strong><small id="failovers">Since manager started</small></article>
+      </section>
+      <div class="workspace">
+        <div class="network">
+          <section class="panel">
+            <div class="panel-heading"><h2><span class="section-mark">01</span> Worker fleet</h2><span id="fleet-count" class="subtle">Live telemetry</span></div>
+            <div class="table-scroll"><table><thead><tr><th>Node / model</th><th>Status</th><th>CPU / RAM</th><th>Inference EWMA</th><th>Completed</th></tr></thead><tbody id="workers"><tr><td colspan="5" class="empty">Start a worker to join the network.</td></tr></tbody></table></div>
+            <div class="panel-foot">One inference slot per worker <span>↻ Heartbeat-driven availability</span></div>
+          </section>
+          <section class="panel activity">
+            <div class="panel-heading"><h2><span class="section-mark">02</span> Recent detections</h2><span class="subtle">Latest 30 frames</span></div>
+            <div id="events" class="events"><p class="empty">Inference results will appear here.</p></div>
+          </section>
+        </div>
+        <aside class="panel test-panel">
+          <div class="panel-heading"><h2><span class="section-mark">03</span> Try an inference</h2></div>
+          <div class="test-body"><p class="test-intro">Send an image through the manager and inspect the selected worker’s result.</p>
+            <form id="detect-form">
+              <label class="upload" for="image"><span class="upload-icon">＋</span><strong>Choose an image</strong><span id="file-name">JPEG or PNG · up to 5 MiB</span><input id="image" name="image" type="file" accept="image/jpeg,image/png" required></label>
+              <label class="field" for="model">Model<select id="model"><option value="">Any available model</option></select></label>
+              <button id="submit" type="submit">Run inference <span>↗</span></button>
+            </form>
+            <p id="inference-status" class="inference-status" role="status">Ready when a worker is online.</p>
+            <canvas id="preview" hidden aria-label="Submitted image and detection bounding boxes"></canvas>
+            <div id="result" class="result" aria-live="polite"></div>
+            <div class="note"><span class="note-dot"></span><p>Simulation workers return a marked test box. Use a YOLO worker for object detection.</p></div>
+          </div>
+        </aside>
+      </div>
+    </main>
+    <footer><span>COLLABORATIVE EDGE AI</span><span>Local network · Centralized scheduling · Distributed compute</span><span id="updated">Awaiting connection</span></footer>
+  </div>
+</body>
+</html>

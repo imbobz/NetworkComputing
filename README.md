@@ -1,164 +1,232 @@
-# Network Computing & Edge Intelligence - Real-Time Object Detection
+# Collaborative Edge AI
 
-Recognise objects in photos and live video from a phone or a computer. The AI model runs on a
-server, on the device itself, or on whichever is faster at the moment.
+Dynamic resource allocation for object detection across computers on a local network.
+Camera clients send JPEG frames to a central resource manager. The manager assigns each
+frame to an available compute worker; only the workers load the pretrained YOLO model.
 
-## Features
+The prototype includes automatic worker registration, CPU/RAM and optional NVIDIA GPU
+telemetry, heartbeat expiry, three scheduling policies, bounded failover, a live dashboard,
+and a reproducible load generator. It also includes an explicitly labeled **simulation
+backend** that exercises the network without performing object recognition.
 
-- **Live mode**: the camera stream is analysed in real time; tracked boxes are drawn over the video
-  (front/back camera, mirror, live FPS / latency / engine in use).
-- **Photo mode**: pick, take or drag & drop a photo.
-- **Three engines** ("Run AI on"):
-  - **Server**: frames go to the Python inference server over a WebSocket.
-  - **This device**: the same model runs in the browser (ONNX Runtime Web, WebGPU or WebAssembly).
-  - **Auto**: measures both and offloads to the faster one, falls back to the device when the
-    server is unreachable, keeps the work on the server when the battery is low.
-- Object tracking with smoothing (stable boxes and identities), confidence threshold, count per class.
-- Installable **PWA** for desktop and mobile; on-device mode keeps working offline once loaded.
-- Monitoring dashboard (Prometheus + Grafana).
-
-## Architecture
-
-```
- phone / browser (PWA)                       docker compose
- ──────────────────────────          ┌────────────────────────────────────────────────┐
-  camera ─▶ frame (640 px) ─┐        │  web (Caddy)          HTTPS, HTTP/3, static PWA │
-                            │ WSS    │    /api/* ──▶ server (FastAPI + ONNX Runtime)   │
-  auto policy ─┬─ server ───┴──────▶ │               decode ▶ batcher ▶ model (ONNX)   │
-               │                     │               /metrics ◀── prometheus ◀ grafana │
-               └─ device: ONNX Runtime Web in a worker (same model file)              │
-                     (WebGPU / WASM) └────────────────────────────────────────────────┘
-  results ─▶ tracker ─▶ SVG overlay
+```mermaid
+flowchart LR
+    C[Camera client<br/>latest frame only] -->|JPEG · HTTP| M[Resource manager<br/>scheduler + registry]
+    M --> A[YOLO worker A<br/>CPU]
+    M --> B[YOLO worker B<br/>CPU or GPU]
+    A -->|detections| M
+    B -->|detections| M
+    M -->|JSON| C
+    A -. registration + heartbeat .-> M
+    B -. registration + heartbeat .-> M
+    D[Live dashboard] -->|metrics + test image| M
 ```
 
-| Service      | Stack                                        | Role                                        |
-|--------------|----------------------------------------------|---------------------------------------------|
-| `web`        | React + Vite PWA, served by Caddy            | UI, HTTPS (needed for the camera), gateway  |
-| `server`     | Python 3.13, FastAPI, ONNX Runtime, Pillow   | Inference (REST + WebSocket), metrics       |
-| `prometheus` | optional (`monitoring` profile)              | Scrapes `server:8080/metrics`               |
-| `grafana`    | optional (`monitoring` profile)              | Dashboard on <http://localhost:3000>        |
+## Quick start on Windows
 
-Only `web` is public; the API shares its origin (no CORS, one certificate) and `/metrics` stays on the
-internal network.
+Use Python 3.11 or 3.12. Run commands from the project root.
 
-### How it is fast
-
-- **One model file everywhere.** At image build time, Ultralytics weights are exported once to ONNX,
-  with NMS inside the graph. The server runs it with ONNX Runtime: no PyTorch in the image
-  (≈490 MB instead of several GB), and the browser runs the very same file.
-- **Rectangular inference.** A 16:9 frame is processed at 640×384 instead of 640×640 (~35% faster).
-- **Dynamic batching.** Frames from concurrent streams arriving within `BATCH_WAIT_MS` share one
-  model run (8 streams: ~2× the total throughput of one-by-one on CPU, much more on GPU).
-- **Pipelined stream.** Each client keeps 2 frames in flight, so the network and the model overlap
-  (+20% FPS for one stream). Results come back in order; the rate adapts to the slowest link.
-- **Cheap frames.** The browser grabs one frame per *new* camera frame (`requestVideoFrameCallback`),
-  downscales it on the GPU (`createImageBitmap`), and encodes the JPEG in a worker. The server decodes
-  large JPEGs directly at reduced scale (DCT scaling).
-
-### Safety limits
-
-Upload size (`MAX_IMAGE_MB`), image dimensions checked from the header *before* decoding
-(`MAX_IMAGE_PIXELS`, so a small file declaring a huge picture cannot exhaust memory), concurrent
-streams (`MAX_STREAMS`, close code 1013), idle streams closed after `STREAM_IDLE_TIMEOUT`.
-
-## Run everything with Docker
-
-Requires Docker with Compose v2 and BuildKit (`buildx`).
-
-```sh
-cp .env.example .env          # optional, every value has a default
-npm run up                    # docker compose up -d --build
+```powershell
+python -m venv .venv
+.\.venv\Scripts\Activate.ps1
+python -m pip install -e ".[dev,camera]"
 ```
 
-Then open <https://localhost>. The model is baked into the image at build time (change it with
-`MODEL_NAME`, e.g. `yolo26s`), so the server starts in seconds and needs no internet access.
+If you use `uv`, the equivalent setup is:
 
-**From a phone on the same network:** set `SITE_ADDRESS=localhost, <your-LAN-IP>` in `.env`, run
-`npm run up` again, and open `https://<your-LAN-IP>`. The certificate comes from Caddy's local CA:
-accept the warning, or install the root CA on the phone to make it trusted (required to install
-the PWA):
-
-```sh
-docker compose cp web:/data/caddy/pki/authorities/local/root.crt ./caddy-root.crt
+```powershell
+uv venv --python 3.12
+uv pip install -e ".[dev,camera]"
 ```
 
-**NVIDIA GPU:** `npm run up:gpu`. Docker needs the
-[NVIDIA Container Toolkit](https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/latest/install-guide.html)
-to pass the GPU to containers; without it, startup fails with
-`could not select device driver "nvidia" with capabilities: [[gpu]]`. On Arch Linux:
+Start a manager and two simulated workers with one command:
 
-```sh
-sudo pacman -S nvidia-container-toolkit
-sudo nvidia-ctk runtime configure --runtime=docker   # registers the runtime in /etc/docker/daemon.json
-sudo systemctl restart docker
-docker run --rm --gpus all ubuntu nvidia-smi         # should list your GPU
+```powershell
+.\scripts\demo.ps1
 ```
 
-(Ubuntu/Debian/Fedora: install `nvidia-container-toolkit` from NVIDIA's repository, then the same
-last three commands.)
+Open [the dashboard](http://127.0.0.1:8000). Upload a JPEG or PNG and run an inference.
+The result displays a box labeled `SIMULATED`; it is a network test, not an AI detection.
+The script keeps running until Ctrl+C, then stops the processes it started. Logs go to
+`benchmarks/results/demo/`. An already occupied port causes the script to stop.
 
-**Monitoring:** `npm run monitoring`, then open <http://localhost:3000>.
+Alternatively, use three terminals with the environment activated:
 
-Other commands: `npm run logs`, `npm run down` (`docker compose down -v` also deletes certificates
-and metrics).
+```powershell
+python -m manager.main --scheduler resource_aware
+```
+
+```powershell
+python -m worker.main --worker-id worker_a --port 8001 --backend simulated --simulated-delay-ms 80
+```
+
+```powershell
+python -m worker.main --worker-id worker_b --port 8002 --backend simulated --simulated-delay-ms 240
+```
+
+## Run actual object detection
+
+Install the optional inference dependency **on each worker machine**:
+
+```powershell
+python -m pip install -e ".[yolo]"
+python -m worker.main --worker-id worker_a --port 8001 --backend yolo --model yolo11n.pt --device cpu
+```
+
+The first launch may download the pretrained weights. A local `.pt` path also works;
+workers register the exact `--model` string, so use the same string across machines.
+For a compatible CUDA installation, use `--device 0`. Optional NVIDIA telemetry is
+available with `python -m pip install -e ".[gpu]"`; missing GPU telemetry appears as
+unknown and does not prevent inference. Select the PyTorch build appropriate to your
+hardware before evaluating GPU performance.
+
+Send a single image through the manager:
+
+```powershell
+python -m camera.camera_client --image "C:\data\test.jpg" --model yolo11n.pt
+```
+
+Use a webcam or replay a local video:
+
+```powershell
+python -m camera.camera_client --source 0 --model yolo11n.pt --fps 10
+python -m camera.camera_client --source "C:\data\test.mp4" --model yolo11n.pt --headless --duration 30
+```
+
+The webcam client displays detections over the submitted frame; press **q** to quit.
+Capture runs independently with a one-frame buffer. New frames replace old frames while
+a request is running. Late results are discarded according to `--deadline-ms` (default
+2,000). JSON log lines report capture-to-result latency and the number of dropped frames.
+The camera package never imports YOLO or PyTorch.
+
+For the first camera → worker experiment, bypass the manager:
+
+```powershell
+python -m camera.camera_client --direct --url http://127.0.0.1:8001 --image "C:\data\test.jpg"
+```
+
+## Use separate computers
+
+On the manager machine, for example `192.168.1.10`:
+
+```powershell
+python -m manager.main --host 0.0.0.0 --port 8000
+```
+
+On a worker machine, for example `192.168.1.20`:
+
+```powershell
+python -m worker.main --host 0.0.0.0 --port 8001 --worker-id worker_a --manager http://192.168.1.10:8000 --advertise-url http://192.168.1.20:8001 --backend yolo
+```
+
+On the camera machine:
+
+```powershell
+python -m camera.camera_client --url http://192.168.1.10:8000 --source 0
+```
+
+Allow the chosen ports through the machines' local firewall. The advertised URL must
+be reachable from the manager; `0.0.0.0` is a bind address, not a destination address.
+Run this prototype on a trusted private LAN: registration and inference are unauthenticated.
+Only one manager process should run for a cluster because the registry is in memory.
+Worker processes also run with one Uvicorn process and one inference executor thread.
+
+## Scheduling and overload behavior
+
+Choose the policy when starting the manager:
+
+| Policy | Selection | Purpose |
+| --- | --- | --- |
+| `round_robin` | Rotate through online, compatible workers with a free slot | Baseline |
+| `resource_aware` | Minimize observed inference + transport cost, with a resource pressure penalty | Dynamic allocation |
+| `static` | Use only `--static-worker worker_a` | Fixed assignment baseline |
+
+All policies use the same capacity and freshness rules. There is one slot per worker
+and at most one in-flight request per camera ID. Busy requests receive HTTP 429 instead
+of entering an unbounded queue. The camera drops the frame and continues with a fresh
+one. Resource-aware allocation adapts **new frames**; it does not migrate a running
+YOLO computation. See [the scheduling design](docs/architecture.md).
+
+Heartbeats arrive every 2 seconds. After 6 seconds without one, a worker is ineligible.
+A dispatch failure immediately quarantines that worker for 3 seconds and retries another
+compatible worker, within the original deadline and a default maximum of 2 attempts.
+A static baseline deliberately stays bound to its chosen worker. Workers register again
+after a manager restart. Requests already running during a manager crash are not durable.
+
+## Benchmarks
+
+Run the same source, offered FPS, camera count, deadlines, and worker settings for each policy.
+Restart the manager between policies. Workers automatically re-register.
+
+```powershell
+python -m benchmarks.benchmark --synthetic --model simulated --cameras 4 --fps 5 --duration 20 --output benchmarks/results/resource-aware
+```
+
+For real YOLO experiments, replace `--synthetic` with the same `--video` or `--image`
+on every run and use `--model yolo11n.pt`. Video replay loads up to 120 frames and cycles
+through them deterministically. `--fps` sets replay rate rather than the video's native FPS.
+
+Each output folder contains:
+
+- `requests.csv`: one row for every offered frame, including client drops and HTTP errors.
+- `summary.json`: successful request mean/P50/P95, completion ratio, throughput including
+  request drain, worker distribution, and experiment settings.
+- `resources.json`: periodic worker CPU/RAM/GPU and availability snapshots.
+
+The benchmark keeps one request in flight per camera while preserving the offered
+frame schedule. Frames offered during a pending request are recorded as `client_drop`.
+Server 429s, timeouts, and failed requests remain in the denominator. Successful latency
+alone is insufficient to compare overloaded runs. See [the experimental protocol](docs/evaluation.md).
 
 ## API
 
-| Method | Path              | Description                                                             |
-|--------|-------------------|-------------------------------------------------------------------------|
-| GET    | `/api/health`     | Liveness (OK once the model is loaded)                                  |
-| GET    | `/api/model`      | Model name, device, labels, input size, version, ONNX file URL          |
-| GET    | `/api/model/file` | The ONNX model (`?v=<version>` URLs are cached forever)                 |
-| POST   | `/api/detect`     | Multipart `image` file → detections                                     |
-| WS     | `/api/ws`         | Binary JPEG/WebP frames in, one JSON result per frame out, in order     |
-| GET    | `/api/docs`       | Interactive OpenAPI docs                                                |
+Interactive schemas are available at [API docs](http://127.0.0.1:8000/docs).
 
-Boxes are normalised to `[0, 1]`, so the client can draw them at any display size.
+| Method | Manager endpoint | Purpose |
+| --- | --- | --- |
+| POST | `/workers/register` | Register worker model, URL, session and initial capacity |
+| POST | `/workers/heartbeat` | Update resource telemetry and active work |
+| GET | `/workers` | Registry, observed timings and current availability |
+| POST | `/detect` | Multipart `image`, `camera_id`, `frame_id`, optional `model`, `deadline_ms` |
+| GET | `/metrics` | Rolling manager latency/throughput, counters and recent detections |
+| GET | `/health` | Manager liveness and scheduling policy |
 
-```sh
-curl -k -F image=@server/tests/assets/bus.jpg https://localhost/api/detect
+Workers expose `POST /infer` with multipart `image`, `camera_id`, `frame_id`, and
+`GET /health`. Images must be JPEG/PNG, at most 5 MiB and 20 megapixels. Bounding boxes
+are `[x1, y1, x2, y2]` in submitted-image pixels. Responses include the actual backend,
+worker and model. Manager 429 means busy, 503 means no available worker / failed retries,
+and 504 means the frame deadline expired. The deadline begins inside the request handler;
+it does not include the camera upload or multipart parsing.
+
+## Development
+
+```powershell
+python -m pytest -q
+ruff check .
+ruff format --check .
+python -m scripts.verify_cluster
 ```
 
-## Project layout
+`pyproject.toml` defines dependency ranges and the optional camera, YOLO, GPU, and dev
+groups. `requirements.txt` installs the actual camera/YOLO runtime. The checked-in
+`uv.lock` records the resolved environment; with uv, use `uv sync --extra dev --extra camera
+--extra yolo` for that resolution.
 
-```
-.
-├── compose.yaml              # orchestration (compose.gpu.yaml: NVIDIA override)
-├── .env.example              # every configurable value
-├── server/                   # Python inference server
-│   ├── application/
-│   │   ├── app.py, api.py    #   app factory, routes (REST, WebSocket, model file)
-│   │   ├── detector.py       #   decode → batcher → model → boxes
-│   │   ├── batcher.py        #   dynamic batching
-│   │   ├── imaging.py        #   safe decoding, letterbox, box mapping
-│   │   ├── model.py          #   ONNX Runtime session (CPU / CUDA / TensorRT)
-│   │   ├── export.py         #   .pt → ONNX (build time only)
-│   │   └── metrics.py        #   Prometheus metrics
-│   ├── tests/
-│   └── Dockerfile            #   export stage (PyTorch) → runtime image (no PyTorch)
-├── web/
-│   ├── application/src/
-│   │   ├── components/       #   LiveView, PhotoView, DetectionOverlay, EngineSelector…
-│   │   ├── hooks/            #   useCamera, useDetectionStream (frame loop + auto policy)…
-│   │   ├── lib/              #   engines, tracker, policy, YOLO pre/post-processing, API client
-│   │   └── workers/          #   JPEG encoder, on-device detector (ONNX Runtime Web)
-│   ├── Caddyfile             #   HTTPS, static files, /api proxy, security & isolation headers
-│   └── Dockerfile
-├── monitoring/               # Prometheus config, Grafana datasource + dashboard
-└── .github/                  # CI (lint, tests, build, Docker smoke test), Dependabot
+```text
+camera/       capture, latest-frame buffer, HTTP offload, result display
+manager/      registry, scheduling, failover, metrics, dashboard hosting
+worker/       model engine, serialized inference, resource heartbeat
+shared/       validated request/response contracts and image validation
+dashboard/    local live monitor and single-image inference UI
+benchmarks/   deterministic load replay and measurement export
+tests/        scheduling, concurrency, API, deadlines and cancellation tests
+docs/         architecture, evaluation protocol and implementation roadmap
+scripts/      one-command local simulation demo
 ```
 
-## Development without Docker
+Design references: [FastAPI lifespan](https://fastapi.tiangolo.com/advanced/events/),
+[Ultralytics prediction API](https://docs.ultralytics.com/modes/predict/), and
+[Ultralytics thread safety](https://docs.ultralytics.com/guides/yolo-thread-safe-inference/).
 
-### - [Server](./server/README.md)
-### - [Web](./web/README.md)
-
-## Checks
-
-```sh
-npm run web:lint && npm run web:test && npm run web:build      # web
-cd server && uv run ruff check . && uv run pytest              # server
-```
-
-The same checks run on every push and pull request, plus a Docker build and smoke test of the
-whole stack. Dependabot keeps npm, uv, Docker and GitHub Actions dependencies up to date.
+See [local verification notes](docs/verification.md) for the checks already performed
+and the hardware experiments still to run.
