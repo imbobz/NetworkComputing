@@ -178,6 +178,36 @@ frame schedule. Frames offered during a pending request are recorded as `client_
 Server 429s, timeouts, and failed requests remain in the denominator. Successful latency
 alone is insufficient to compare overloaded runs. See [the experimental protocol](docs/evaluation.md).
 
+### Automated experiments
+
+`benchmarks.matrix` runs the whole protocol: it starts the workers once, restarts the manager
+for every policy, warms up, rotates the policy order between repetitions, writes `matrix.csv`,
+and can inject a worker crash. On Linux, `ID=DEVICE@CPUS` pins a worker to CPU cores
+(`taskset`) so that co-located workers do not compete for the same cores.
+
+```bash
+python -m benchmarks.matrix --name yolo11n-hetero --image frame.jpg --model yolo11n.pt \
+    --worker cpu=cpu@12-15 --worker gpu=0@1-4 --manager-cpus 6-7 \
+    --policies static:cpu static:gpu round_robin resource_aware \
+    --cameras 1 2 4 8 --repeats 3 --duration 30 --fps 10 \
+    --fault-worker gpu --fault-cameras 4 --fault-duration 40 --fault-at 12 --restart-at 24
+```
+
+`benchmarks.overhead` measures the cost of the manager hop (direct worker request versus the
+same request relayed by the manager), and `benchmarks.interference` checks whether a busy
+co-located worker slows another one down.
+
+### Project report
+
+The report (`docs/report/Collaborative_Edge_AI_Report.pdf`) is generated from the aggregated
+measurements in `docs/report/data/`:
+
+```bash
+pip install -e ".[report]"
+python docs/report/collect.py        # refresh docs/report/data from benchmarks/results
+python docs/report/build_report.py
+```
+
 ## API
 
 Interactive schemas are available at [API docs](http://127.0.0.1:8000/docs).
@@ -220,7 +250,7 @@ shared/       validated request/response contracts and image validation
 dashboard/    local live monitor and single-image inference UI
 benchmarks/   deterministic load replay and measurement export
 tests/        scheduling, concurrency, API, deadlines and cancellation tests
-docs/         architecture, evaluation protocol and implementation roadmap
+docs/         architecture, evaluation protocol, roadmap and project report
 scripts/      one-command local simulation demo
 ```
 

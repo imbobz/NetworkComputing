@@ -6,12 +6,15 @@ from PIL import Image
 
 from shared.schemas import Detection
 
+CALIBRATION_RUNS = 5
+
 
 class SimulatedEngine:
     """Artificial latency and a marked box; this does not recognize objects."""
 
     def __init__(self, delay_ms: float):
         self.delay_ms = delay_ms
+        self.calibrated_ms = delay_ms
 
     def predict(self, image: Image.Image) -> list[Detection]:
         time.sleep(self.delay_ms / 1000)
@@ -36,8 +39,16 @@ class YoloEngine:
         self.device = device
         self.confidence = confidence
         self.image_size = image_size
-        # Load kernels and allocate model memory before registering readiness.
-        self.predict(Image.new("RGB", (image_size, image_size)))
+        # Load kernels and allocate model memory before registering readiness, then time a few
+        # warm predictions: the scheduler starts from this measured cost instead of a guess.
+        warm = Image.new("RGB", (image_size, image_size))
+        self.predict(warm)
+        samples = []
+        for _ in range(CALIBRATION_RUNS):
+            started = time.monotonic()
+            self.predict(warm)
+            samples.append((time.monotonic() - started) * 1000)
+        self.calibrated_ms = sorted(samples)[len(samples) // 2]
 
     def predict(self, image: Image.Image) -> list[Detection]:
         result = self.model.predict(

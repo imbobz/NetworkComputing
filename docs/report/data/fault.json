@@ -1,0 +1,36 @@
+{
+  "events": {
+    "stopped_at_s": 12.00074386399956,
+    "stop_returned_at_s": 12.125342976999491,
+    "restarted_at_s": 24.001154489999863
+  },
+  "summary": {
+    "scheduler": "resource_aware",
+    "backend": "yolo",
+    "model_filter": "yolo11n.pt",
+    "source": "benchmarks/results/assets/bus640.jpg",
+    "started_at_unix": 1798038090.000624,
+    "duration_seconds": 40.0,
+    "elapsed_including_drain_seconds": 40.10237623000012,
+    "cameras": 4,
+    "fps_per_camera": 10.0,
+    "offered_fps": 40.0,
+    "deadline_ms": 2000,
+    "offered_frames": 1600,
+    "statuses": {
+      "200": 1178,
+      "429": 421,
+      "503": 1
+    },
+    "completed": 1178,
+    "completion_ratio": 0.73625,
+    "throughput_fps_including_drain": 29.374817922104874,
+    "mean_request_ms": 24.174060282681125,
+    "p50_request_ms": 15.374591500403767,
+    "p95_request_ms": 79.97970759984128,
+    "per_worker": {
+      "gpu": 1018,
+      "cpu": 160
+    }
+  }
+}

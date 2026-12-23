@@ -150,7 +150,7 @@ def create_app(
                         raise ValueError("Worker returned a result for a different task or model")
                     dispatch_ms = (time.monotonic() - dispatch_started) * 1000
                     overhead = max(0, dispatch_ms - result.worker_time_ms)
-                    registry.success(node, result.inference_time_ms, overhead)
+                    registry.success(node, result.inference_time_ms, overhead, result.task_seq)
                     final = DetectionResult(
                         **result.model_dump(),
                         scheduler=config.scheduler,

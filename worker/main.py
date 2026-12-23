@@ -29,12 +29,15 @@ class WorkerConfig:
     heartbeat_interval: float = 2
     confidence: float = 0.25
     image_size: int = 640
-    initial_inference_ms: float = 250
+    # None: use the engine's measured warm-up time (simulated: its configured delay).
+    initial_inference_ms: float | None = None
 
 
 @dataclass
 class WorkerState:
     active: bool = False
+    # Sequence number of the latest task started in this worker session.
+    task_seq: int = 0
     inference_ewma_ms: float | None = None
 
 
@@ -68,9 +71,7 @@ def create_app(config: WorkerConfig | None = None) -> FastAPI:
                 model=model_name,
                 backend=config.backend,
                 device=config.device,
-                initial_inference_ms=config.simulated_delay_ms
-                if config.backend == "simulated"
-                else config.initial_inference_ms,
+                initial_inference_ms=config.initial_inference_ms or app.state.engine.calibrated_ms,
             )
             task = asyncio.create_task(
                 heartbeat_loop(
@@ -103,7 +104,7 @@ def create_app(config: WorkerConfig | None = None) -> FastAPI:
             "active_tasks": int(state.active),
         }
 
-    def run_inference(data: bytes, camera_id: str, frame_id: int, started: float):
+    def run_inference(data: bytes, camera_id: str, frame_id: int, started: float, seq: int):
         image = decode_image(data)
         inference_started = time.monotonic()
         detections = app.state.engine.predict(image)
@@ -119,6 +120,7 @@ def create_app(config: WorkerConfig | None = None) -> FastAPI:
             detections=detections,
             inference_time_ms=inference_ms,
             worker_time_ms=(time.monotonic() - started) * 1000,
+            task_seq=seq,
         )
 
     @app.post("/infer", response_model=InferenceResult)
@@ -130,12 +132,14 @@ def create_app(config: WorkerConfig | None = None) -> FastAPI:
         if state.active:
             raise HTTPException(429, "Worker is busy", headers={"Retry-After": "1"})
         state.active = True
+        state.task_seq += 1
+        seq = state.task_seq
         started = time.monotonic()
         future = None
         try:
             data = await read_image(image)
             future = asyncio.get_running_loop().run_in_executor(
-                app.state.executor, run_inference, data, camera_id, frame_id, started
+                app.state.executor, run_inference, data, camera_id, frame_id, started, seq
             )
 
             def finished(completed):
@@ -176,12 +180,16 @@ def main():
     parser.add_argument("--heartbeat-interval", type=float, default=2)
     parser.add_argument("--confidence", type=float, default=0.25)
     parser.add_argument("--image-size", type=int, default=640)
-    parser.add_argument("--initial-inference-ms", type=float, default=250)
+    parser.add_argument(
+        "--initial-inference-ms",
+        type=float,
+        help="Override the initial cost estimate (default: measured during warm-up)",
+    )
     args = parser.parse_args()
     if (
         args.simulated_delay_ms <= 0
         or args.heartbeat_interval <= 0
-        or args.initial_inference_ms <= 0
+        or (args.initial_inference_ms is not None and args.initial_inference_ms <= 0)
         or args.image_size <= 0
         or not 0 <= args.confidence <= 1
     ):

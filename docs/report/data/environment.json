@@ -1,0 +1,22 @@
+{
+  "cpu": "Intel(R) Core(TM) Ultra 7 155H",
+  "logical_cpus": 22,
+  "ram_gb": 30.8,
+  "gpu": "NVIDIA GeForce RTX 4060 Laptop GPU",
+  "gpu_driver": "620.85.02",
+  "os": "Arch Linux (kernel 7.3.9-arch1-1)",
+  "python": "3.14.10",
+  "packages": {
+    "torch": "2.16.0",
+    "ultralytics": "8.4.254",
+    "fastapi": "0.168.4",
+    "uvicorn": "0.58.0",
+    "httpx": "0.29.0",
+    "pydantic": "2.14.4",
+    "psutil": "7.2.2",
+    "pillow": "12.3.0",
+    "opencv-python": "4.14.0.94",
+    "nvidia-ml-py": "13.620.70"
+  },
+  "torch_cuda": "13.2"
+}

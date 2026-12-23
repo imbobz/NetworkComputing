@@ -77,6 +77,29 @@ def test_registration_retry_and_restart_preserve_inflight_accounting():
         )
 
 
+def test_late_busy_heartbeat_for_a_finished_task_is_ignored():
+    registry = Registry()
+    node = registry.register(registration())
+
+    def heartbeat(seq):
+        registry.heartbeat(
+            Heartbeat(
+                worker_id="a",
+                session_id="session-1",
+                cpu_percent=0,
+                memory_percent=0,
+                active_tasks=1,
+                active_task_seq=seq,
+            )
+        )
+
+    registry.success(node, 100, 10, task_seq=5)
+    heartbeat(5)  # sampled while task 5 ran, delivered after its result
+    assert node.active == 0
+    heartbeat(6)  # a newer task (e.g. a direct request) is genuinely running
+    assert node.active == 1
+
+
 def test_completed_request_clears_overlapping_busy_heartbeat():
     registry = Registry()
     node = registry.register(registration())

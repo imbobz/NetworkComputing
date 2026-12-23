@@ -39,6 +39,9 @@ class Heartbeat(WireModel):
     gpu_percent: float | None = Field(default=None, ge=0, le=100)
     gpu_memory_percent: float | None = Field(default=None, ge=0, le=100)
     active_tasks: int = Field(ge=0, le=1)
+    # Sequence number of the task running when this heartbeat was sampled. Lets the manager
+    # discard a busy report that arrives after it has already received that task's result.
+    active_task_seq: int | None = Field(default=None, ge=1)
     inference_ewma_ms: float | None = Field(default=None, gt=0)
 
 
@@ -60,6 +63,8 @@ class InferenceResult(WireModel):
     detections: list[Detection]
     inference_time_ms: float = Field(ge=0)
     worker_time_ms: float = Field(ge=0)
+    # Per-session task sequence number on the worker (0 = not reported).
+    task_seq: int = Field(default=0, ge=0)
 
 
 class DetectionResult(InferenceResult):

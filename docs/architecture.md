@@ -37,17 +37,22 @@ score_i = transport_ewma_i
 for GPU workers (unknown GPU utilization contributes zero; RAM pressure still applies).
 `active` is `max(manager reservations, reported active tasks)` because these counts
 refer to overlapping work. A successful result clears the overlapping busy heartbeat.
+Each task carries a per-session sequence number (`task_seq`); a heartbeat reports the sequence
+number of the task running when it was sampled (`active_task_seq`). A heartbeat sampled during
+a task but delivered after that task's result is therefore recognised as stale and its busy
+flag ignored; without this, an idle worker looked busy for up to one heartbeat interval.
 All worker capacities are currently one, so candidates with active work are filtered out
 before scoring. The `(1 + active)` term documents the extension to queued/multislot workers;
 it does not imply that this implementation models such queues.
 
 The inference and transport estimates use an exponentially weighted moving average:
 `new = 0.25 * observed + 0.75 * previous`. The worker reports its own inference EWMA in
-heartbeats; the manager also updates it after a successful dispatch. Initial YOLO estimates
-are configurable (`--initial-inference-ms`, default 250); simulations start at their
-configured delay. There is no exploration policy, so under light load a worker with a
-lower initial estimate can dominate until it is busy. Calibrate initial estimates for
-heterogeneous hardware and document calibration before comparing schedulers.
+heartbeats; the manager also updates it after a successful dispatch. A YOLO worker measures
+its initial estimate itself: after the warm-up prediction it times five predictions and
+registers the median (`--initial-inference-ms` overrides it); simulations start at their
+configured delay. There is no exploration policy, so these calibrated estimates matter: with
+a common default, under light load the first worker could dominate until it was busy, even
+when another worker was much faster.
 
 `transport_overhead_ms = max(0, dispatch_time_ms - worker_time_ms)` includes upload,
 download, HTTP parsing, serialization and framework overhead. It is an operational cost

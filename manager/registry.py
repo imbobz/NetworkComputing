@@ -21,6 +21,8 @@ class Node:
     unavailable_until: float = 0
     completed: int = 0
     failures: int = 0
+    # Highest worker task sequence number whose result the manager has received.
+    last_result_seq: int = 0
 
     @property
     def active(self) -> int:
@@ -51,7 +53,13 @@ class Registry:
         if not node or node.registration.session_id != heartbeat.session_id:
             raise KeyError("Worker session is not registered")
         node.last_seen = time.monotonic()
-        node.reported_active = heartbeat.active_tasks
+        # A heartbeat sampled while a task was running can arrive after that task's result:
+        # it would mark an idle worker busy until the next heartbeat. Ignore such reports.
+        stale = (
+            heartbeat.active_task_seq is not None
+            and heartbeat.active_task_seq <= node.last_result_seq
+        )
+        node.reported_active = 0 if stale else heartbeat.active_tasks
         node.cpu_percent = heartbeat.cpu_percent
         node.memory_percent = heartbeat.memory_percent
         node.gpu_percent = heartbeat.gpu_percent
@@ -78,8 +86,11 @@ class Registry:
         node.failures += 1
         node.unavailable_until = time.monotonic() + self.cooldown
 
-    def success(self, node: Node, inference_ms: float, transport_ms: float) -> None:
+    def success(
+        self, node: Node, inference_ms: float, transport_ms: float, task_seq: int = 0
+    ) -> None:
         node.completed += 1
+        node.last_result_seq = max(node.last_result_seq, task_seq)
         node.reported_active = 0
         node.last_seen = time.monotonic()
         node.inference_ms = 0.25 * inference_ms + 0.75 * node.inference_ms

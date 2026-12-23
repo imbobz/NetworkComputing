@@ -69,6 +69,7 @@ async def heartbeat_loop(
                     worker_id=registration.worker_id,
                     session_id=registration.session_id,
                     active_tasks=int(state.active),
+                    active_task_seq=state.task_seq if state.active else None,
                     inference_ewma_ms=state.inference_ewma_ms,
                     **monitor.sample(),
                 )

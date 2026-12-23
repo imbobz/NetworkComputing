@@ -20,8 +20,9 @@ be reported separately from actual YOLO inference on real machines.
 2. Use the same model, image sequence, image size, JPEG quality, offered FPS, deadlines,
    retry budget, heartbeat interval/TTL, and camera count across policies. Keep traffic
    and other workloads stable. Only vary a factor intentionally.
-3. Warm up each YOLO worker. Its initialization already runs one warm-up prediction;
-   run a separate untimed warm-up replay as well. Calibrate initial inference estimates
+3. Warm up each YOLO worker. Its initialization already runs one warm-up prediction and
+   five timed calibration predictions (its initial cost estimate); run a separate untimed
+   warm-up replay as well. If you override initial inference estimates, calibrate them
    without including warm-up measurements in the reported run.
 4. Restart the manager between policies, wait for all workers to register, then start a
    new output directory. The scheduler is fixed at startup. For example, use

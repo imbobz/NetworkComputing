@@ -1,0 +1,65 @@
+[
+ {
+  "policy": "resource_aware",
+  "repeat": 1,
+  "slot_ms": 14.208112500227799,
+  "worker_fps": 41.95721507267055,
+  "total_fps": 52.097429491976825
+ },
+ {
+  "policy": "resource_aware",
+  "repeat": 2,
+  "slot_ms": 14.058647000183555,
+  "worker_fps": 42.49516624932299,
+  "total_fps": 53.900363450823605
+ },
+ {
+  "policy": "resource_aware",
+  "repeat": 3,
+  "slot_ms": 16.765899999882095,
+  "worker_fps": 39.88668038942108,
+  "total_fps": 49.89158938710087
+ },
+ {
+  "policy": "round_robin",
+  "repeat": 1,
+  "slot_ms": 14.146457000151713,
+  "worker_fps": 38.46240146822442,
+  "total_fps": 49.96455437056293
+ },
+ {
+  "policy": "round_robin",
+  "repeat": 2,
+  "slot_ms": 14.495348000309605,
+  "worker_fps": 35.203453358063825,
+  "total_fps": 46.804969148398364
+ },
+ {
+  "policy": "round_robin",
+  "repeat": 3,
+  "slot_ms": 17.442017000576016,
+  "worker_fps": 39.30041955282826,
+  "total_fps": 49.26671360679992
+ },
+ {
+  "policy": "static:gpu",
+  "repeat": 1,
+  "slot_ms": 11.194344999694295,
+  "worker_fps": 75.4339496216999,
+  "total_fps": 75.4339496216999
+ },
+ {
+  "policy": "static:gpu",
+  "repeat": 2,
+  "slot_ms": 12.14399400032562,
+  "worker_fps": 58.96818251497794,
+  "total_fps": 58.96818251497794
+ },
+ {
+  "policy": "static:gpu",
+  "repeat": 3,
+  "slot_ms": 12.602735999280412,
+  "worker_fps": 50.71475669244419,
+  "total_fps": 50.71475669244419
+ }
+]
